@@ -7,6 +7,8 @@ import { DARK, useColors, type Colors } from './theme';
 const ALL = KANA.flatMap((k, i) => (k.script === 'kanji' ? [i] : []));
 // Collections store characters, so kanji no longer in the data are simply skipped.
 const poolOf = (kanji: string[]) => ALL.filter((i) => kanji.includes(KANA[i].kana));
+// Built-in collections, one per book lesson (the kanji's `row`), in book order.
+const LESSONS = [...new Set(ALL.map((i) => KANA[i].row))].map((name) => ({ name, pool: ALL.filter((i) => KANA[i].row === name) }));
 
 type Screen = { kind: 'home' } | { kind: 'practice'; title: string; pool: number[] } | { kind: 'edit'; at: number | null };
 
@@ -71,6 +73,14 @@ export function KanjiArea({
         <Text style={styles.chars}>{ALL.map((i) => KANA[i].kana).join(' ')}</Text>
       </Pressable>
 
+      <Text style={[styles.h, { marginTop: 12 }]}>Lessons</Text>
+      {LESSONS.map(({ name, pool }) => (
+        <Pressable key={name} onPress={() => setView({ kind: 'practice', title: name, pool })} style={[styles.card, styles.lesson]} accessibilityLabel={`Review ${name}`}>
+          <Text style={styles.label}>{name}</Text>
+          <Text style={styles.chars}>{pool.map((i) => KANA[i].kana).join(' ')}</Text>
+        </Pressable>
+      ))}
+
       <View style={styles.headRow}>
         <Text style={styles.h}>Collections</Text>
         <Pressable onPress={() => setView({ kind: 'edit', at: null })} style={styles.button}>
@@ -133,25 +143,32 @@ function Editor({ initial, onSave, onCancel, onDelete }: { initial?: Collection;
         accessibilityLabel="Collection name"
       />
       <Text style={styles.sub}>{picked.length} selected · tap to add or remove</Text>
-      <View style={styles.grid}>
-        {ALL.map((i) => {
-          const { kana, romaji } = KANA[i];
-          const on = picked.includes(kana);
-          return (
-            <Pressable
-              key={kana}
-              onPress={() => toggle(kana)}
-              style={[styles.tile, { width: tile }, on && styles.selected]}
-              accessibilityRole="checkbox"
-              accessibilityLabel={`${kana} ${romaji}`}
-              accessibilityState={{ checked: on }}
-            >
-              <Text style={[styles.kanji, on && { color: c.onAccent }]}>{kana}</Text>
-              <Text style={[styles.small, on && { color: c.onAccent }]}>{romaji}</Text>
-            </Pressable>
-          );
-        })}
-      </View>
+      {LESSONS.map(({ name, pool }) => (
+        <View key={name} style={styles.section}>
+          <Text style={styles.sub}>{name}</Text>
+          <View style={styles.grid}>
+            {pool.map((i) => {
+              const { kana, romaji } = KANA[i];
+              const on = picked.includes(kana);
+              return (
+                <Pressable
+                  key={kana}
+                  onPress={() => toggle(kana)}
+                  style={[styles.tile, { width: tile }, on && styles.selected]}
+                  accessibilityRole="checkbox"
+                  accessibilityLabel={`${kana} ${romaji}`}
+                  accessibilityState={{ checked: on }}
+                >
+                  <Text style={[styles.kanji, on && { color: c.onAccent }]}>{kana}</Text>
+                  <Text style={[styles.small, on && { color: c.onAccent }]} numberOfLines={1}>
+                    {romaji}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+      ))}
       <View style={styles.row}>
         <Pressable onPress={() => onSave({ name: name.trim(), kanji: picked })} disabled={!ok} style={[styles.button, styles.selected, !ok && { opacity: 0.4 }]}>
           <Text style={[styles.label, { color: c.onAccent }]}>Save</Text>
@@ -181,6 +198,8 @@ const makeStyles = (c: Colors) =>
     chars: { fontSize: 22, color: c.text },
     card: { padding: 12, borderRadius: 10, borderWidth: 1, borderColor: c.border, gap: 6 },
     on: { borderColor: c.accent, backgroundColor: c.accentSoft },
+    lesson: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 8 },
+    section: { gap: 6 },
     row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
     button: { paddingVertical: 8, paddingHorizontal: 16, borderRadius: 10, borderWidth: 1, borderColor: c.border },
     selected: { backgroundColor: c.accent, borderColor: c.accent },
