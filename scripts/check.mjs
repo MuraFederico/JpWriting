@@ -4,6 +4,7 @@ import { judge, detectType, taperedOutline, hasHook } from '../src/strokes.ts';
 import { sanitize, addAttempt, median, DEFAULT_PROFILE } from '../src/profile.ts';
 import { KANA_DATA } from '../src/kana.ts';
 import { deal, draw } from '../src/deck.ts';
+import { newer } from '../src/update.ts';
 
 for (const { kana, strokes } of KANA_DATA) {
   const refs = strokes.map((s) => s.pts);
@@ -88,4 +89,11 @@ assert.throws(() => sanitize({ ...p, collections: {} }));
 assert.equal(median([3, 1, 2]), 2);
 assert.equal(median([1, 2, 3, 4]), 2.5);
 assert.equal(median([]), undefined);
+// Update check: numeric version compare, optional leading v.
+assert.ok(newer('1.2.0', '1.1.1'));
+assert.ok(newer('1.10.0', '1.9.2'));
+assert.ok(newer('v2.0', '1.9.9'));
+assert.ok(!newer('1.2.0', '1.2.0'));
+assert.ok(!newer('v1.2.0', '1.2.0'));
+assert.ok(!newer('1.1.1', '1.2.0'));
 console.log('ok');

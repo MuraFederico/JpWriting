@@ -18,6 +18,8 @@ permissions:
 
 env:
   TAG: ${{ inputs.version || github.ref_name }}
+  # Inlined into the app bundle; the app compares it with the latest release to offer updates (src/update.ts).
+  EXPO_PUBLIC_APP_VERSION: ${{ inputs.version || github.ref_name }}
 
 jobs:
   apk:

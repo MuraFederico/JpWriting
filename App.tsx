@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View, useColorScheme } from 'react-native';
+import { Linking, Platform, Pressable, StyleSheet, Text, View, useColorScheme } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import * as SystemUI from 'expo-system-ui';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
@@ -10,6 +10,7 @@ import { Progress } from './src/Progress';
 import { SettingsScreen } from './src/Settings';
 import { addAttempt, DEFAULT_PROFILE, sanitize, type Attempt, type Profile, type Settings } from './src/profile';
 import { DARK, LIGHT, ThemeContext, type Colors } from './src/theme';
+import { checkForUpdate, type Update } from './src/update';
 
 const KEY = 'profile';
 const TABS = ['Kana', 'Kanji', 'Progress', 'Settings'] as const;
@@ -17,6 +18,7 @@ const TABS = ['Kana', 'Kanji', 'Progress', 'Settings'] as const;
 export default function App() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [tab, setTab] = useState<(typeof TABS)[number]>('Kana');
+  const [release, setRelease] = useState<Update | null>(null);
   const system = useColorScheme();
   const theme = profile?.settings.theme ?? 'system';
   const c = (theme === 'system' ? system : theme) === 'dark' ? DARK : LIGHT;
@@ -30,6 +32,10 @@ export default function App() {
         setProfile(DEFAULT_PROFILE);
       }
     });
+  }, []);
+
+  useEffect(() => {
+    checkForUpdate(Platform.OS).then(setRelease);
   }, []);
 
   // Root view colour behind the screens (avoids a light flash in dark mode).
@@ -52,6 +58,17 @@ export default function App() {
       <SafeAreaProvider>
         <SafeAreaView style={styles.app}>
           <StatusBar style={c === DARK ? 'light' : 'dark'} />
+          {release && (
+            <View style={styles.banner}>
+              <Text style={[styles.bannerText, { flex: 1 }]}>Update {release.version} available</Text>
+              <Pressable onPress={() => Linking.openURL(release.url)} style={[styles.bannerButton, styles.download]} accessibilityRole="link">
+                <Text style={[styles.bannerText, { color: c.onAccent, fontWeight: '600' }]}>Download</Text>
+              </Pressable>
+              <Pressable onPress={() => setRelease(null)} style={styles.bannerButton}>
+                <Text style={styles.bannerText}>Later</Text>
+              </Pressable>
+            </View>
+          )}
           {profile && (
             <View style={styles.body}>
               {/* Both practice areas stay mounted so switching tabs doesn't lose the character in progress. */}
@@ -92,4 +109,8 @@ const makeStyles = (c: Colors) =>
     tab: { flex: 1, paddingVertical: 14, alignItems: 'center' },
     tabText: { fontSize: 15, color: c.muted },
     active: { color: c.accent, fontWeight: '700' },
+    banner: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8, paddingHorizontal: 16, backgroundColor: c.accentSoft },
+    bannerText: { fontSize: 14, color: c.text },
+    bannerButton: { paddingVertical: 6, paddingHorizontal: 12, borderRadius: 8 },
+    download: { backgroundColor: c.accent },
   });

@@ -17,6 +17,8 @@ Stroke shapes and endings (kana and kanji) are hand-drawn in `src/kana.ts`: each
 
 Pushing a tag like `v1.0.0` or `1.0.0`, publishing a Release with a new tag on the website, or Actions → Release → **Run workflow** with a version (also from the GitHub mobile app) builds a signed Android APK and an unsigned iPhone `.ipa` and attaches both to the GitHub Release (`.github/workflows/release.yml`).
 
+Installed apps (Android / iPhone) check the latest Release on startup and offer a **Download** button when it's newer than the installed version (the release workflow stamps the version into the build; `src/update.ts`).
+
 ### Android APK
 
 One-time setup: create a signing key. Every release must use this same key, otherwise Android refuses the update and you'd have to uninstall, which deletes your practice history. Keep the keystore file and its password safe, outside the repo.
