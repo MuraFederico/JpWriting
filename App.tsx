@@ -11,6 +11,7 @@ import { SettingsScreen } from './src/Settings';
 import { addAttempt, DEFAULT_PROFILE, sanitize, type Attempt, type Profile, type Settings } from './src/profile';
 import { DARK, LIGHT, ThemeContext, type Colors } from './src/theme';
 import { checkForUpdate, type Update } from './src/update';
+import { downloadAndInstall } from './src/install';
 
 const KEY = 'profile';
 const TABS = ['Kana', 'Kanji', 'Progress', 'Settings'] as const;
@@ -19,6 +20,7 @@ export default function App() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [tab, setTab] = useState<(typeof TABS)[number]>('Kana');
   const [release, setRelease] = useState<Update | null>(null);
+  const [downloaded, setDownloaded] = useState<number | null>(null); // fraction of the APK, while downloading
   const system = useColorScheme();
   const theme = profile?.settings.theme ?? 'system';
   const c = (theme === 'system' ? system : theme) === 'dark' ? DARK : LIGHT;
@@ -52,6 +54,14 @@ export default function App() {
 
   const onAttempt = (kana: string, a: Attempt) => update((p) => addAttempt(p, kana, a));
   const onSettings = (patch: Partial<Settings>) => update((p) => ({ ...p, settings: { ...p.settings, ...patch } }));
+  // iOS (or a release whose APK isn't uploaded yet) gets the link; if the in-app download fails, fall back to it too.
+  const download = ({ url, version }: Update) => {
+    if (Platform.OS !== 'android' || !url.endsWith('.apk')) return Linking.openURL(url);
+    setDownloaded(0);
+    downloadAndInstall(url, version, setDownloaded)
+      .catch(() => Linking.openURL(url))
+      .finally(() => setDownloaded(null));
+  };
 
   return (
     <ThemeContext.Provider value={c}>
@@ -61,8 +71,10 @@ export default function App() {
           {release && (
             <View style={styles.banner}>
               <Text style={[styles.bannerText, { flex: 1 }]}>Update {release.version} available</Text>
-              <Pressable onPress={() => Linking.openURL(release.url)} style={[styles.bannerButton, styles.download]} accessibilityRole="link">
-                <Text style={[styles.bannerText, { color: c.onAccent, fontWeight: '600' }]}>Download</Text>
+              <Pressable onPress={() => download(release)} disabled={downloaded !== null} style={[styles.bannerButton, styles.download]} accessibilityRole="button">
+                <Text style={[styles.bannerText, { color: c.onAccent, fontWeight: '600' }]}>
+                  {downloaded === null ? 'Download' : `${Math.round(downloaded * 100)}%`}
+                </Text>
               </Pressable>
               <Pressable onPress={() => setRelease(null)} style={styles.bannerButton}>
                 <Text style={styles.bannerText}>Later</Text>
