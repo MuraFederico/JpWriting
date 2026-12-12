@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { KANA, Practice } from './Practice';
-import { NAME_MAX, type Attempt, type Collection, type Settings } from './profile';
+import { NAME_MAX, type Attempt, type Collection, type KanjiMode, type Settings } from './profile';
 import { DARK, useColors, type Colors } from './theme';
 
 const ALL = KANA.flatMap((k, i) => (k.script === 'kanji' ? [i] : []));
@@ -9,6 +9,8 @@ const ALL = KANA.flatMap((k, i) => (k.script === 'kanji' ? [i] : []));
 const poolOf = (kanji: string[]) => ALL.filter((i) => kanji.includes(KANA[i].kana));
 // Built-in collections, one per book lesson (the kanji's `row`), in book order.
 const LESSONS = [...new Set(ALL.map((i) => KANA[i].row))].map((name) => ({ name, pool: ALL.filter((i) => KANA[i].row === name) }));
+
+const MODES: [KanjiMode, string][] = [['write', 'Write'], ['read', 'Read'], ['both', 'Write + read']];
 
 type Screen = { kind: 'home' } | { kind: 'practice'; title: string; pool: number[] } | { kind: 'edit'; at: number | null };
 
@@ -37,10 +39,20 @@ export function KanjiArea({
         onAttempt={onAttempt}
         onSettings={onSettings}
         pool={view.pool}
+        mode={settings.kanjiMode}
         controls={
-          <Pressable onPress={home} style={styles.pill} accessibilityLabel="Back to kanji">
-            <Text style={styles.sub}>‹ {view.title}</Text>
-          </Pressable>
+          <>
+            <Pressable onPress={home} style={styles.pill} accessibilityLabel="Back to kanji">
+              <Text style={styles.sub}>‹ {view.title}</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => onSettings({ kanjiMode: MODES[(MODES.findIndex(([m]) => m === settings.kanjiMode) + 1) % MODES.length][0] })}
+              style={styles.pill}
+              accessibilityLabel={`Practice: ${MODES.find(([m]) => m === settings.kanjiMode)![1]}`}
+            >
+              <Text style={styles.sub}>{MODES.find(([m]) => m === settings.kanjiMode)![1]}</Text>
+            </Pressable>
+          </>
         }
       />
     );

@@ -568,3 +568,21 @@ export const KANA_DATA: Kana[] = [
     list.map(([kana, romaji, readings, endings, strokes]) => ({ kana, romaji, readings, script: 'kanji' as const, row: lesson, strokes: strokesOf(kana, endings, strokes) })),
   ),
 ];
+
+// Kanji readings as written in the data: "kun・on", lists split by '、', kun in hiragana with the okurigana after '-'
+// (ひと-つ), on in katakana. A kanji with a single list (百, 万) has only on'yomi.
+export function splitReadings(readings: string): { kun: string[]; on: string[] } {
+  const parts = readings.split('・');
+  if (parts.length > 1) return { kun: parts[0].split('、'), on: parts[1].split('、') };
+  return /[ァ-ヺ]/.test(readings) ? { kun: [], on: readings.split('、') } : { kun: readings.split('、'), on: [] };
+}
+
+export const toHiragana = (s: string) => s.replace(/[ァ-ヶ]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0x60));
+
+// A typed answer: one or more readings separated by spaces or commas, in hiragana or katakana, with or without the
+// okurigana (ひと or ひとつ for ひと-つ). Right when every reading typed is one of `readings`.
+export function checkReading(answer: string, readings: string[]): boolean {
+  const ok = new Set(readings.flatMap((r) => [r.replace('-', ''), r.split('-')[0]]).map(toHiragana));
+  const typed = toHiragana(answer).replace(/-/g, '').split(/[\s,、，・]+/).filter(Boolean);
+  return typed.length > 0 && typed.every((t) => ok.has(t));
+}

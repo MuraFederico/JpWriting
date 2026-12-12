@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { judge, detectType, taperedOutline, hasHook } from '../src/strokes.ts';
 import { sanitize, addAttempt, median, DEFAULT_PROFILE } from '../src/profile.ts';
-import { KANA_DATA } from '../src/kana.ts';
+import { KANA_DATA, splitReadings, checkReading } from '../src/kana.ts';
 import { deal, draw } from '../src/deck.ts';
 import { newer } from '../src/update.ts';
 
@@ -73,9 +73,10 @@ assert.equal(p.history['あ'].length, 20);
 assert.equal(p.history['あ'][0].t, 5);
 assert.deepEqual(sanitize(JSON.parse(JSON.stringify(p))), p);
 assert.throws(() => sanitize({ settings: { detection: 'x', tolerance: 0.1 }, history: {} }));
-assert.deepEqual(sanitize({ settings: { detection: 'auto', tolerance: 0.1 }, history: {} }).settings, { detection: 'auto', tolerance: 0.1, rows: [], shuffle: true, theme: 'system', script: 'hiragana' });
+assert.deepEqual(sanitize({ settings: { detection: 'auto', tolerance: 0.1 }, history: {} }).settings, { detection: 'auto', tolerance: 0.1, rows: [], shuffle: true, theme: 'system', script: 'hiragana', kanjiMode: 'write' });
 assert.throws(() => sanitize({ settings: { detection: 'auto', tolerance: 0.1, script: 'kanji' }, history: {} }));
 assert.throws(() => sanitize({ settings: { detection: 'auto', tolerance: 0.1, theme: 'blue' }, history: {} }));
+assert.throws(() => sanitize({ settings: { detection: 'auto', tolerance: 0.1, kanjiMode: 'draw' }, history: {} }));
 assert.throws(() => sanitize({ settings: { detection: 'auto', tolerance: 0.1, shuffle: 'yes' }, history: {} }));
 assert.deepEqual(sanitize({ settings: { detection: 'auto', tolerance: 0.1, rows: ['さ', 'か'] }, history: {} }).settings.rows, ['か', 'さ']);
 assert.throws(() => sanitize({ settings: { detection: 'auto', tolerance: 0.1, rows: ['x'] }, history: {} }));
@@ -96,4 +97,18 @@ assert.ok(newer('v2.0', '1.9.9'));
 assert.ok(!newer('1.2.0', '1.2.0'));
 assert.ok(!newer('v1.2.0', '1.2.0'));
 assert.ok(!newer('1.1.1', '1.2.0'));
+// Kanji readings: every kanji has an on or kun list; typed answers in either kana, okurigana optional.
+for (const k of KANA_DATA.filter((k) => k.script === 'kanji')) {
+  const r = splitReadings(k.readings);
+  assert.ok(r.on.length + r.kun.length > 0 && [...r.on, ...r.kun].every(Boolean), `${k.kana} readings`);
+}
+assert.deepEqual(splitReadings('した、さ-がる・カ、ゲ'), { kun: ['した', 'さ-がる'], on: ['カ', 'ゲ'] });
+assert.deepEqual(splitReadings('マン、バン'), { kun: [], on: ['マン', 'バン'] });
+const down = splitReadings('した、さ-がる・カ、ゲ');
+assert.ok(checkReading('した', down.kun));
+assert.ok(checkReading('さがる', down.kun) && checkReading('さ', down.kun) && checkReading('さ-がる', down.kun));
+assert.ok(checkReading('した、さがる', down.kun) && checkReading(' した  さがる ', down.kun));
+assert.ok(checkReading('か', down.on) && checkReading('カ ゲ', down.on));
+assert.ok(!checkReading('', down.kun) && !checkReading('うえ', down.kun) && !checkReading('した うえ', down.kun));
+assert.ok(!checkReading('か', down.kun) && !checkReading('した', down.on));
 console.log('ok');

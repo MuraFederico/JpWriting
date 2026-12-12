@@ -4,7 +4,8 @@ import Svg, { Circle, G, Line, Polygon, Polyline, Text as SvgText } from 'react-
 import { KANA_DATA } from './kana';
 import { deal, draw } from './deck';
 import { detectType, judge, taperedOutline, type Pt, type StrokeType, type TPt } from './strokes';
-import { pct, ROWS, type Attempt, type ScriptChoice, type Settings } from './profile';
+import { pct, ROWS, type Attempt, type KanjiMode, type ScriptChoice, type Settings } from './profile';
+import { ReadingQuiz } from './ReadingQuiz';
 import { useColors, type Colors } from './theme';
 
 export const KANA = KANA_DATA;
@@ -98,6 +99,7 @@ export function KanaPractice(props: PracticeProps) {
 }
 
 // The writing box for any pool of KANA indices (must not be empty); `controls` go in the top row next to shuffle.
+// Kanji `mode`: write only, the reading quiz only, or both (writing first, so the kanji isn't shown before it's written).
 export function Practice({
   pool,
   settings,
@@ -105,7 +107,8 @@ export function Practice({
   onSettings,
   controls,
   extra,
-}: PracticeProps & { pool: number[]; controls?: ReactNode; extra?: ReactNode }) {
+  mode = 'write',
+}: PracticeProps & { pool: number[]; controls?: ReactNode; extra?: ReactNode; mode?: KanjiMode }) {
   const c = useColors();
   const styles = useMemo(() => makeStyles(c), [c]);
   // The box takes whatever space is left between the header and the buttons (minus its 2px border).
@@ -120,6 +123,8 @@ export function Practice({
   const [message, setMessage] = useState('');
   const [hint, setHint] = useState(false);
   const [show, setShow] = useState<(typeof SHOW)[number]>('off');
+  const [reading, setReading] = useState(false); // 'both': writing done, now the readings
+  const [round, setRound] = useState(0); // fresh reading quiz even when the next kanji is the same one
   const [, redraw] = useState(0);
   const live = useRef<TPt[]>([]);
   const origin = useRef({ x: 0, y: 0 });
@@ -212,6 +217,8 @@ export function Practice({
     setSelected(null);
     setMessage('');
     setHint(false);
+    setReading(false);
+    setRound((r) => r + 1);
   }
   const next = () => {
     const d = draw(deck, index, pool, settings.shuffle);
@@ -238,81 +245,88 @@ export function Practice({
         </Pressable>
       </View>
       {extra}
-      <Text style={styles.romaji}>{kana.romaji}</Text>
-      <Text style={styles.sub}>
-        {kana.script}{kana.readings ? ` · ${kana.readings}` : ''} · {complete ? kana.kana : `stroke ${done.length + 1} of ${total}`}
-        {mistakes ? ` · ${mistakes} mistake${mistakes > 1 ? 's' : ''}` : ''}
-      </Text>
+      {mode === 'read' || (mode === 'both' && reading) ? (
+        <ReadingQuiz key={round} kana={kana} onNext={next} />
+      ) : (
+        <>
+          <Text style={styles.romaji}>{kana.romaji}</Text>
+          <Text style={styles.sub}>
+            {/* Readings would give away the reading quiz that follows in 'both'. */}
+            {kana.script}{kana.readings && mode === 'write' ? ` · ${kana.readings}` : ''} · {complete ? kana.kana : `stroke ${done.length + 1} of ${total}`}
+            {mistakes ? ` · ${mistakes} mistake${mistakes > 1 ? 's' : ''}` : ''}
+          </Text>
 
-      <View style={styles.area} onLayout={(e) => setArea(e.nativeEvent.layout)}>
-        <View style={styles.box}>
-          <View nativeID="canvas" style={{ width: size, height: size }} {...pan.panHandlers}>
-            <View style={{ pointerEvents: 'none' }}>
-              <Svg width={size} height={size} viewBox={`0 0 ${S} ${S}`}>
-                <Line x1={S / 2} y1={0} x2={S / 2} y2={S} stroke={c.red} strokeOpacity={0.5} strokeWidth={0.6} strokeDasharray="3 3" />
-                <Line x1={0} y1={S / 2} x2={S} y2={S / 2} stroke={c.red} strokeOpacity={0.5} strokeWidth={0.6} strokeDasharray="3 3" />
-                {complete && kana.strokes.map((s, i) => <RefStroke key={i} s={s} color={c.accent} opacity={0.35} width={7} />)}
-                {!complete && show !== 'off' && kana.strokes.map((s, i) => <RefStroke key={i} s={s} color={c.guide} opacity={0.3} width={5} />)}
-                {!complete &&
-                  show === 'order' &&
-                  kana.strokes.map((s, i) => (
-                    <G key={i}>
-                      <Circle cx={s.pts[0].x * S} cy={s.pts[0].y * S} r={4} fill={c.red} />
-                      <SvgText x={s.pts[0].x * S} y={s.pts[0].y * S + 2.2} fontSize={6} fontWeight="bold" fill={c.onAccent} textAnchor="middle">
-                        {i + 1}
-                      </SvgText>
-                    </G>
-                  ))}
-                {hinted && (
-                  <>
-                    <RefStroke s={hinted} color={c.guide} opacity={0.5} width={5} />
-                    <Circle cx={hinted.pts[0].x * S} cy={hinted.pts[0].y * S} r={2.5} fill={c.red} />
-                  </>
-                )}
-                {[...done, live.current].map((pts, i) => (
-                  <Polyline key={i} points={toPoints(pts)} stroke={c.text} strokeWidth={4} {...ink} />
-                ))}
-              </Svg>
+          <View style={styles.area} onLayout={(e) => setArea(e.nativeEvent.layout)}>
+            <View style={styles.box}>
+              <View nativeID="canvas" style={{ width: size, height: size }} {...pan.panHandlers}>
+                <View style={{ pointerEvents: 'none' }}>
+                  <Svg width={size} height={size} viewBox={`0 0 ${S} ${S}`}>
+                    <Line x1={S / 2} y1={0} x2={S / 2} y2={S} stroke={c.red} strokeOpacity={0.5} strokeWidth={0.6} strokeDasharray="3 3" />
+                    <Line x1={0} y1={S / 2} x2={S} y2={S / 2} stroke={c.red} strokeOpacity={0.5} strokeWidth={0.6} strokeDasharray="3 3" />
+                    {complete && kana.strokes.map((s, i) => <RefStroke key={i} s={s} color={c.accent} opacity={0.35} width={7} />)}
+                    {!complete && show !== 'off' && kana.strokes.map((s, i) => <RefStroke key={i} s={s} color={c.guide} opacity={0.3} width={5} />)}
+                    {!complete &&
+                      show === 'order' &&
+                      kana.strokes.map((s, i) => (
+                        <G key={i}>
+                          <Circle cx={s.pts[0].x * S} cy={s.pts[0].y * S} r={4} fill={c.red} />
+                          <SvgText x={s.pts[0].x * S} y={s.pts[0].y * S + 2.2} fontSize={6} fontWeight="bold" fill={c.onAccent} textAnchor="middle">
+                            {i + 1}
+                          </SvgText>
+                        </G>
+                      ))}
+                    {hinted && (
+                      <>
+                        <RefStroke s={hinted} color={c.guide} opacity={0.5} width={5} />
+                        <Circle cx={hinted.pts[0].x * S} cy={hinted.pts[0].y * S} r={2.5} fill={c.red} />
+                      </>
+                    )}
+                    {[...done, live.current].map((pts, i) => (
+                      <Polyline key={i} points={toPoints(pts)} stroke={c.text} strokeWidth={4} {...ink} />
+                    ))}
+                  </Svg>
+                </View>
+              </View>
             </View>
           </View>
-        </View>
-      </View>
 
-      <Text style={styles.message}>{message}</Text>
+          <Text style={styles.message}>{message}</Text>
 
-      {settings.detection === 'buttons' && (
-        // Hidden but kept in the layout once complete, so the box doesn't jump in size.
-        <View style={[styles.row, complete && styles.hidden]}>
-          {TYPES.map(([t, jp]) => (
-            <Pressable key={t} onPress={() => setSelected(t)} style={[styles.button, selected === t && styles.selected]}>
-              <Text style={[styles.buttonText, selected === t && styles.selectedText]}>{t}</Text>
-              <Text style={[styles.jp, selected === t && styles.selectedText]}>{jp}</Text>
-            </Pressable>
-          ))}
-        </View>
-      )}
+          {settings.detection === 'buttons' && (
+            // Hidden but kept in the layout once complete, so the box doesn't jump in size.
+            <View style={[styles.row, complete && styles.hidden]}>
+              {TYPES.map(([t, jp]) => (
+                <Pressable key={t} onPress={() => setSelected(t)} style={[styles.button, selected === t && styles.selected]}>
+                  <Text style={[styles.buttonText, selected === t && styles.selectedText]}>{t}</Text>
+                  <Text style={[styles.jp, selected === t && styles.selectedText]}>{jp}</Text>
+                </Pressable>
+              ))}
+            </View>
+          )}
 
-      {complete ? (
-        <View style={styles.row}>
-          <Pressable onPress={() => goTo(index)} style={styles.button}>
-            <Text style={styles.buttonText}>Retry</Text>
-          </Pressable>
-          <Pressable onPress={next} style={[styles.button, styles.selected]}>
-            <Text style={[styles.buttonText, styles.selectedText]}>Next</Text>
-          </Pressable>
-        </View>
-      ) : (
-        <View style={styles.row}>
-          <Pressable onPress={() => setHint(true)} style={styles.button}>
-            <Text style={styles.buttonText}>Hint</Text>
-          </Pressable>
-          <Pressable onPress={() => setShow(SHOW[(SHOW.indexOf(show) + 1) % SHOW.length])} style={[styles.button, show !== 'off' && styles.selected]}>
-            <Text style={[styles.buttonText, show !== 'off' && styles.selectedText]}>Show: {show}</Text>
-          </Pressable>
-          <Pressable onPress={next} style={styles.button}>
-            <Text style={styles.buttonText}>Skip</Text>
-          </Pressable>
-        </View>
+          {complete ? (
+            <View style={styles.row}>
+              <Pressable onPress={() => goTo(index)} style={styles.button}>
+                <Text style={styles.buttonText}>Retry</Text>
+              </Pressable>
+              <Pressable onPress={mode === 'both' ? () => setReading(true) : next} style={[styles.button, styles.selected]}>
+                <Text style={[styles.buttonText, styles.selectedText]}>{mode === 'both' ? 'Readings' : 'Next'}</Text>
+              </Pressable>
+            </View>
+          ) : (
+            <View style={styles.row}>
+              <Pressable onPress={() => setHint(true)} style={styles.button}>
+                <Text style={styles.buttonText}>Hint</Text>
+              </Pressable>
+              <Pressable onPress={() => setShow(SHOW[(SHOW.indexOf(show) + 1) % SHOW.length])} style={[styles.button, show !== 'off' && styles.selected]}>
+                <Text style={[styles.buttonText, show !== 'off' && styles.selectedText]}>Show: {show}</Text>
+              </Pressable>
+              <Pressable onPress={next} style={styles.button}>
+                <Text style={styles.buttonText}>Skip</Text>
+              </Pressable>
+            </View>
+          )}
+        </>
       )}
     </View>
   );
